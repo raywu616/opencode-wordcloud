@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>文字雲生成器 - Word Cloud</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans TC", sans-serif;
+      background: #f0f2f5;
+      color: #1a1a2e;
+      min-height: 100vh;
+    }
+    .container { max-width: 1200px; margin: 0 auto; padding: 20px; }
+    header {
+      text-align: center; padding: 30px 0 20px;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      margin: -20px -20px 30px; padding: 40px 20px;
+    }
+    header h1 { color: #fff; font-size: 2em; margin-bottom: 8px; }
+    header p { color: rgba(255,255,255,0.85); font-size: 1em; }
+    .main-layout { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+    @media (max-width: 768px) { .main-layout { grid-template-columns: 1fr; } }
+    .card {
+      background: #fff; border-radius: 12px; padding: 24px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+    }
+    .card h2 { font-size: 1.1em; margin-bottom: 16px; color: #333; }
+    textarea {
+      width: 100%; height: 280px; padding: 12px; border: 2px solid #e0e0e0;
+      border-radius: 8px; font-size: 0.95em; resize: vertical;
+      font-family: inherit; line-height: 1.6; transition: border-color 0.2s;
+    }
+    textarea:focus { outline: none; border-color: #667eea; }
+    .controls { margin-top: 16px; display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+    .controls label { font-size: 0.9em; color: #555; display: flex; align-items: center; gap: 6px; }
+    .controls input[type="color"] { width: 36px; height: 36px; border: none; border-radius: 6px; cursor: pointer; padding: 0; }
+    .controls input[type="range"] { width: 100px; }
+    .controls input[type="number"] { width: 70px; padding: 4px 8px; border: 1px solid #ccc; border-radius: 4px; }
+    .btn {
+      padding: 10px 28px; border: none; border-radius: 8px; font-size: 1em;
+      cursor: pointer; font-weight: 600; transition: all 0.2s;
+    }
+    .btn-primary { background: #667eea; color: #fff; }
+    .btn-primary:hover { background: #5a6fd6; transform: translateY(-1px); }
+    .btn-primary:disabled { background: #a0a8c0; cursor: not-allowed; transform: none; }
+    .btn-secondary { background: #e8e8e8; color: #333; }
+    .btn-secondary:hover { background: #d5d5d5; }
+    .canvas-wrapper {
+      position: relative; width: 100%; background: #fafafa;
+      border-radius: 8px; border: 2px dashed #ddd; overflow: hidden;
+      min-height: 400px; display: flex; align-items: center; justify-content: center;
+    }
+    .canvas-wrapper canvas { width: 100%; height: auto; display: block; }
+    .placeholder { color: #aaa; font-size: 1em; text-align: center; padding: 40px; }
+    .stats { margin-top: 12px; font-size: 0.85em; color: #888; display: flex; gap: 20px; flex-wrap: wrap; }
+    .actions { margin-top: 16px; display: flex; gap: 10px; flex-wrap: wrap; }
+    .color-palette { display: flex; gap: 4px; flex-wrap: wrap; margin: 4px 0; }
+    .color-dot {
+      width: 24px; height: 24px; border-radius: 50%; cursor: pointer;
+      border: 2px solid transparent; transition: border-color 0.2s;
+    }
+    .color-dot:hover, .color-dot.active { border-color: #333; }
+    .sample-btn {
+      padding: 4px 12px; font-size: 0.8em; border: 1px solid #ccc;
+      border-radius: 4px; cursor: pointer; background: #f8f8f8;
+    }
+    .sample-btn:hover { background: #eee; }
+    .footer { text-align: center; margin-top: 30px; padding: 20px; color: #999; font-size: 0.85em; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>☁️ 文字雲生成器</h1>
+    <p>輸入文字，自動分析詞頻並產生視覺化文字雲</p>
+  </header>
+  <div class="container">
+    <div class="main-layout">
+      <div class="card">
+        <h2>📝 輸入文字</h2>
+        <textarea id="textInput" placeholder="請輸入文字，貼上文章或段落...&#10;&#10;例如：貼上一篇文章、歌詞、演講稿等"></textarea>
+        <div class="controls">
+          <button class="sample-btn" onclick="loadSample()">📄 載入範例</button>
+          <button class="sample-btn" onclick="clearText()">🗑️ 清除</button>
+        </div>
+        <div class="controls">
+          <label>最大字數 <input type="number" id="maxWords" value="80" min="10" max="200" style="width:60px"></label>
+          <label>最小字體 <input type="number" id="minFont" value="12" min="8" max="30" style="width:55px">px</label>
+          <label>最大字體 <input type="number" id="maxFont" value="80" min="30" max="150" style="width:55px">px</label>
+        </div>
+        <div class="controls">
+          <label>配色方案</label>
+          <div class="color-palette" id="palette"></div>
+        </div>
+        <div class="controls">
+          <label>背景 <input type="color" id="bgColor" value="#fafafa"></label>
+        </div>
+        <button class="btn btn-primary" id="generateBtn" onclick="generate()">🎨 產生文字雲</button>
+      </div>
+      <div class="card">
+        <h2>✨ 文字雲預覽</h2>
+        <div class="canvas-wrapper" id="canvasWrapper">
+          <canvas id="wordCanvas"></canvas>
+          <div class="placeholder" id="placeholder">輸入文字後點擊「產生文字雲」</div>
+        </div>
+        <div class="stats" id="stats"></div>
+        <div class="actions">
+          <button class="btn btn-secondary" onclick="downloadPNG()">⬇️ 下載 PNG</button>
+          <button class="btn btn-secondary" onclick="resetCanvas()">🔄 重置</button>
+        </div>
+      </div>
+    </div>
+    <div class="footer">Powered by Canvas · Word Cloud Generator</div>
+  </div>
+  <script>
+    const COLOR_PALETTES = [
+      ['#e74c3c','#e67e22','#f1c40f','#2ecc71','#3498db','#9b59b6'],
+      ['#ff6b6b','#ffa502','#ffd32a','#7bed9f','#70a1ff','#5352ed'],
+      ['#d63031','#e17055','#fdcb6e','#00b894','#0984e3','#6c5ce7'],
+      ['#b33939','#cd6133','#cc8e35','#218c74','#227093','#474787'],
+      ['#ff9ff3','#feca57','#ff6348','#7bed9f','#70a1ff','#3d3d3d'],
+    ];
+    let currentPalette = 0;
+    let placedItems = [];
+
+    function initPalette() {
+      const container = document.getElementById('palette');
+      COLOR_PALETTES.forEach((pal, idx) => {
+        const row = document.createElement('div');
+        row.style.display = 'flex'; row.style.gap = '3px';
+        pal.forEach(color => {
+          const dot = document.createElement('div');
+          dot.className = 'color-dot' + (idx === currentPalette ? ' active' : '');
+          dot.style.backgroundColor = color;
+          dot.dataset.palette = idx;
+          dot.onclick = () => selectPalette(idx);
+          row.appendChild(dot);
+        });
+        container.appendChild(row);
+      });
+    }
+    function selectPalette(idx) {
+      currentPalette = idx;
+      document.querySelectorAll('.color-dot').forEach(d => d.classList.toggle('active', parseInt(d.dataset.palette) === idx));
+    }
+
+    function loadSample() {
+      const text = `人工智慧 機器學習 深度學習 神經網路 自然語言處理 電腦視覺 演算法 資料科學 大數據 雲端運算
+區塊鏈 物聯網 5G 邊緣運算 量子運算 虛擬實境 擴增實境 混合實境 數位轉型 自動化
+程式設計 Python JavaScript TypeScript React Vue Angular Node.js Docker Kubernetes
+微服務 敏捷開發 DevOps CI/CD 測試 安全 效能 優化 架構 設計模式
+開源軟體 社群 協作 創新 創業 產品 設計 使用者體驗 互動 視覺化
+教育 學習 成長 知識 分享 溝通 團隊 領導 管理 策略
+環保 永續 能源 氣候 生態 生物多樣性 健康 醫療 疫苗 基因
+經濟 市場 投資 金融 保險 風險 加密貨幣 NFT 元宇宙 Web3
+太空 探索 火星 衛星 火箭 望遠鏡 天文 物理 數學 化學
+藝術 音樂 電影 文學 攝影 設計 創意 文化 歷史 哲學`;
+      document.getElementById('textInput').value = text;
+    }
+
+    function clearText() {
+      document.getElementById('textInput').value = '';
+    }
+
+    function getPaletteColors() {
+      return COLOR_PALETTES[currentPalette];
+    }
+
+    function countWords(text) {
+      const cleaned = text.replace(/[^\w\s\u4e00-\u9fff]/g, ' ').replace(/\s+/g, ' ');
+      const words = cleaned.trim().split(/\s+/);
+      const freq = {};
+      words.forEach(w => {
+        if (w.length === 0) return;
+        const lower = w.toLowerCase();
+        freq[lower] = (freq[lower] || 0) + 1;
+      });
+      return Object.entries(freq).sort((a, b) => b[1] - a[1]);
+    }
+
+    function generate() {
+      const text = document.getElementById('textInput').value.trim();
+      if (!text) { alert('請輸入文字'); return; }
+
+      const maxWords = parseInt(document.getElementById('maxWords').value) || 80;
+      const minFont = parseInt(document.getElementById('minFont').value) || 12;
+      const maxFont = parseInt(document.getElementById('maxFont').value) || 80;
+      const bgColor = document.getElementById('bgColor').value;
+
+      const wordFreq = countWords(text);
+      const topWords = wordFreq.slice(0, maxWords);
+      if (topWords.length === 0) { alert('沒有足夠的文字產生文字雲'); return; }
+
+      const maxFreq = topWords[0][1];
+      const minFreq = topWords[topWords.length - 1][1];
+
+      const canvas = document.getElementById('wordCanvas');
+      const wrapper = document.getElementById('canvasWrapper');
+      const dpr = window.devicePixelRatio || 1;      
+      const w = wrapper.clientWidth - 4;
+      const h = Math.max(400, w * 0.7);
+      canvas.width = w * dpr;
+      canvas.height = h * dpr;
+      canvas.style.width = w + 'px';
+      canvas.style.height = h + 'px';
+
+      const ctx = canvas.getContext('2d');
+      ctx.scale(dpr, dpr);
+      ctx.fillStyle = bgColor;
+      ctx.fillRect(0, 0, w, h);
+
+      document.getElementById('placeholder').style.display = 'none';
+      placedItems = [];
+
+      const colors = getPaletteColors();
+      const words = [];
+      topWords.forEach(([word, freq], idx) => {
+        let fontSize;
+        if (maxFreq === minFreq) { fontSize = (maxFont + minFont) / 2; }
+        else { fontSize = minFont + (maxFont - minFont) * ((freq - minFreq) / (maxFreq - minFreq)); }
+        words.push({ word, freq, fontSize, color: colors[idx % colors.length] });
+      });
+
+      const cx = w / 2, cy = h / 2;
+      const isChinese = w => /[\u4e00-\u9fff]/.test(w);
+
+      words.forEach(({ word, fontSize, color }) => {
+        ctx.font = `bold ${fontSize}px "Noto Sans TC", "Microsoft JhengHei", Arial, sans-serif`;
+        const metrics = ctx.measureText(word);
+        let tw = metrics.width;
+        let th = fontSize * 1.2;
+
+        const padding = 3;
+        tw += padding * 2; th += padding * 2;
+
+        const pos = findPlacement(ctx, word, fontSize, cx, cy, w, h, tw, th, padding);
+        if (pos) {
+          ctx.fillStyle = color;
+          ctx.font = `bold ${fontSize}px "Noto Sans TC", "Microsoft JhengHei", Arial, sans-serif`;
+          ctx.fillText(word, pos.x + padding, pos.y + fontSize + padding);
+          placedItems.push({ x: pos.x, y: pos.y, w: tw, h: th });
+        }
+      });
+
+      const total = wordFreq.length;
+      const shown = topWords.length;
+      document.getElementById('stats').innerHTML =
+        `<span>📊 總詞數：${total}</span><span>🖼️ 顯示詞數：${shown}</span>`;
+    }
+
+    function findPlacement(ctx, word, fontSize, cx, cy, maxW, maxH, tw, th, pad) {
+      const maxRadius = Math.max(maxW, maxH) * 0.8;
+      let attempts = 0;
+      const maxAttempts = 2000;
+      let angle = 0;
+      let radius = 0;
+
+      // Try center first
+      if (!collides(cx - tw/2, cy - th/2, tw, th)) {
+        return { x: cx - tw/2, y: cy - th/2 };
+      }
+
+      while (attempts < maxAttempts) {
+        angle += 0.3 + (Math.random() * 0.2);
+        radius += 0.15 + (Math.random() * 0.1);
+        if (radius > maxRadius) break;
+
+        const x = cx + radius * Math.cos(angle) - tw / 2;
+        const y = cy + radius * Math.sin(angle) - th / 2;
+
+        if (x < 0 || y < 0 || x + tw > maxW || y + th > maxH) continue;
+
+        if (!collides(x, y, tw, th)) {
+          return { x, y };
+        }
+        attempts++;
+      }
+      return null;
+    }
+
+    function collides(x, y, w, h) {
+      for (const item of placedItems) {
+        if (x < item.x + item.w + 2 && x + w + 2 > item.x &&
+            y < item.y + item.h + 2 && y + h + 2 > item.y) {
+          return true;
+        }
+      }
+      return false;
+    }
+
+    function resetCanvas() {
+      const canvas = document.getElementById('wordCanvas');
+      const ctx = canvas.getContext('2d');
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      placedItems = [];
+      document.getElementById('placeholder').style.display = 'block';
+      document.getElementById('stats').innerHTML = '';
+    }
+
+    function downloadPNG() {
+      const canvas = document.getElementById('wordCanvas');
+      if (placedItems.length === 0) { alert('請先產生文字雲'); return; }
+      const link = document.createElement('a');
+      link.download = 'wordcloud.png';
+      link.href = canvas.toDataURL('image/png');
+      link.click();
+    }
+
+    window.addEventListener('load', () => {
+      initPalette();
+      loadSample();
+    });
+  </script>
+</body>
+</html>
